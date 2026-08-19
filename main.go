@@ -170,6 +170,10 @@ func sign(args []string) {
 		CreatedAt:      time.Now().UTC().Format(time.RFC3339),
 	}
 
+	// GUESS: this is deterministic, not canonical. Go fixes field order from the
+	// struct and escapes <, > and & as \u003c etc. RFC 8785 canonical JSON does
+	// not escape those. Safe here only because verify never re-marshals -- it
+	// checks the signature over the exact bytes read from disk.
 	manifestBytes, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		die("sign: marshalling manifest: %v", err)
@@ -235,10 +239,27 @@ func signraw(args []string) {
 	}
 }
 
+// preflight reports a missing or unreadable input before any check runs, so a
+// file-not-found is never reported as a signature or digest failure.
+func preflight(paths ...string) error {
+	for _, p := range paths {
+		f, err := os.Open(p)
+		if err != nil {
+			return &checkError{5, "preflight", fmt.Sprintf("cannot read %s: %v", p, err)}
+		}
+		f.Close()
+	}
+	return nil
+}
+
 // runChecks performs all four checks in order and returns a typed error
 // carrying the exit code of whichever check refused. It never opens the
 // artifact for use -- callers do that only after this returns nil.
 func runChecks(pubPath, inPath, manPath, sigPath string) (*Manifest, error) {
+	if err := preflight(pubPath, manPath, sigPath, inPath); err != nil {
+		return nil, err
+	}
+
 	// Check 1: signature over the raw manifest bytes. The manifest is an
 	// opaque blob here -- it is not parsed until this passes.
 	pubBytes, err := os.ReadFile(pubPath)
@@ -258,7 +279,7 @@ func runChecks(pubPath, inPath, manPath, sigPath string) (*Manifest, error) {
 		return nil, &checkError{2, "check 1 signature", fmt.Sprintf("reading signature: %v", err)}
 	}
 	if !mldsa65.Verify(&pk, manifestBytes, []byte(signCtx), sig) {
-		return nil, &checkError{2, "check 1 signature", "manifest signature is not valid for this public key"}
+		return nil, &checkError{2, "check 1 signature", "manifest bytes do not carry a valid signature for this public key (malformed signature, malformed manifest, or wrong key)"}
 	}
 
 	// Check 2: algorithm fields must equal the hardcoded constants. The
@@ -339,7 +360,7 @@ func load(args []string) {
 	if err != nil {
 		ce := err.(*checkError)
 		fmt.Fprintln(os.Stderr, ce.Error())
-		fmt.Fprintln(os.Stderr, "REFUSED: artifact was not opened")
+		fmt.Fprintln(os.Stderr, "REFUSED: artifact was not opened for use")
 		os.Exit(ce.code)
 	}
 

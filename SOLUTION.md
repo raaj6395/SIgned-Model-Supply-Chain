@@ -6,6 +6,46 @@ that concerns ML-DSA-65 was measured on this machine, not recalled — see
 
 ---
 
+## Deviations from this design — 2026-08-19
+
+This document was written before the code. The build diverged from it in the
+following ways. Nothing below is a correction to the document; it is a record
+of where the shipped tool differs from the plan and why.
+
+- **Flat manifest fields, not a nested `metadata` map.** The build spec required
+  no maps, no floats, no `interface{}`. `training_source` and `version` are
+  top-level string fields. A map would also have made the signed byte sequence
+  depend on Go's map-marshalling behaviour.
+- **Literal `manifest.json`, not a derived `model.manifest.json`.** The doc had
+  `sign` deriving the manifest name from `-o`. The build spec named the file
+  directly. `sign` takes an optional `-man` flag defaulting to `manifest.json`.
+- **Field names shortened.** `artefact_sha256` → `digest`, `hash_algorithm` →
+  `hash_alg`, `signature_algorithm` → `sig_alg`, and every `artefact_*` →
+  `artifact_*` (US spelling, to match the flag and struct names in the code).
+- **A `version` field was added.** The doc's manifest had no version; the build
+  spec required one, read from `meta.json`.
+- **`io.Copy`, not `io.CopyBuffer` with an explicit 64 KiB/1 MiB buffer.** The
+  build spec named `io.Copy`. It uses a 32 KiB internal buffer, so the
+  constant-memory property holds either way — measured at 4.25 MB peak RSS
+  hashing a 2 GB artifact.
+- **A fifth exit code and a preflight check were added.** The doc described
+  three refusal paths. Missing or unreadable inputs were being reported as
+  signature or digest failures, which was a wrong error message rather than a
+  missing one, so `preflight()` now exits 5 naming the offending path.
+- **A `signraw` subcommand was added.** Not in the doc. It signs an arbitrary
+  file's exact bytes, and exists so the demo can produce a legitimately signed
+  manifest that declares the wrong algorithm — the only way to exercise check 2.
+- **An `artifact_bytes` length comparison was added to check 3.** Not in the
+  doc. It sits after the digest comparison, so it is unreachable in practice —
+  see the note in NOTES.md. Kept, but it earns nothing.
+- **The refusal message was narrowed.** The doc implies the artifact is never
+  opened on failure. Check 3 must open it to hash it, so the message now says
+  "not opened **for use**", which is what `load` actually guarantees.
+
+Section 12's list of unverified claims still stands, with one addition: the
+streaming property is now measured (2 GB → 4.25 MB peak RSS), and FIPS 204
+itself has still not been consulted for the key and signature sizes.
+
 ## 1. The one-sentence idea
 
 The publisher signs a **small JSON manifest that contains the artefact's

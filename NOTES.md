@@ -56,11 +56,13 @@ Without it: suppose the publisher also uses that key to sign software update des
 
 ## 6. Why compare sig_alg to a constant when the signature already passed
 
-Honest answer: **it is not load-bearing today.** The field sits inside the signed region, so check 1 already rejects any edit to it. The tool has exactly one verifier, hardcoded, so there is nothing to confuse.
+The field sits inside the signed region, so any *unsigned* edit to it is already caught by check 1. That is attack 4 — exit 2, check 2 never runs.
 
-It is load-bearing in one real case, and that case is in the demo. If the attacker owns their own keypair, they sign their own manifest declaring `Ed25519`. Check 1 passes legitimately — the signature is valid for the key presented. Check 2 is what refuses. That is attack 4b.
+Check 2 is what catches the case where the manifest is **legitimately signed** and still declares the wrong algorithm. Attack 4b: the real `publisher.key` signs a manifest whose `sig_alg` says `Ed25519`, and it is verified against the real `publisher.pub`. Check 1 passes — the signature is genuinely the publisher's. Check 2 refuses. Exit 3.
 
-The habit matters more than the check. The rule is: never let the manifest select the verifier. This is the JWT `alg: none` bug. The day a second algorithm is supported, the dispatch point exists, and the tool must already be in the habit of comparing rather than selecting.
+Proof that check 1 really passes there, not that something else refused early: sign the *same* manifest twice with the same key, once saying `ML-DSA-65` and once saying `Ed25519`. The first exits 0. The second exits 3 with a check-2 message. Same key, same verifier, same artifact — the only difference is the field, so check 1 must have passed in both.
+
+So this is **not dead code**. It is the only thing standing between a publisher-signed lie about the algorithm and the load. Realistically it fires when a publisher misconfigures their own tooling, or when a future version of this tool supports two algorithms and the field becomes a dispatch point. The rule it enforces: never let the manifest select the verifier. That is the JWT `alg: none` bug.
 
 ## 7. Everything hardcoded, guessed, or faked
 
