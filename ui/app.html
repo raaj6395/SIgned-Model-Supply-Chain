@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>modelsig</title>
+<style>
+  :root{
+    --bg:#0f1115;--panel:#171a21;--panel2:#1d212a;--line:#262b36;--fg:#e6e9ef;--dim:#8b93a4;
+    --pass:#3fb950;--fail:#f85149;--skip:#4d5566;--accent:#58a6ff;--warn:#e3b341;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,sans-serif}
+  .wrap{max-width:940px;margin:0 auto;padding:28px 20px 80px}
+  header{display:flex;align-items:baseline;gap:12px;margin-bottom:6px}
+  h1{font-size:20px;margin:0}
+  .badge{font:11px var(--mono);color:var(--pass);border:1px solid rgba(63,185,80,.4);
+         background:rgba(63,185,80,.1);padding:2px 8px;border-radius:20px}
+  .sub{color:var(--dim);font-size:13px;margin-bottom:22px}
+  nav{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:22px}
+  nav button{background:none;border:0;color:var(--dim);padding:10px 16px;font-size:14px;
+             cursor:pointer;border-bottom:2px solid transparent;margin:0}
+  nav button.on{color:var(--fg);border-bottom-color:var(--accent)}
+  .tab{display:none}.tab.on{display:block}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px;margin-bottom:18px}
+  label{display:block;font-size:11px;color:var(--dim);margin:12px 0 5px;text-transform:uppercase;letter-spacing:.05em}
+  input[type=text]{width:100%;padding:9px 11px;background:#0c0e13;color:var(--fg);
+    border:1px solid var(--line);border-radius:6px;font:13px var(--mono)}
+  input:focus{outline:none;border-color:var(--accent)}
+  button.go{margin-top:16px;padding:10px 20px;font-size:14px;font-weight:600;
+    background:var(--accent);color:#04070d;border:0;border-radius:6px;cursor:pointer}
+  button.go:disabled{opacity:.5;cursor:default}
+  .hint{font-size:12px;color:var(--dim);margin-top:9px}
+  .chain{font:12px/1.7 var(--mono);color:var(--dim);white-space:pre;overflow-x:auto}
+  .check{display:flex;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
+  .check:last-child{border-bottom:0}
+  .mark{width:18px;font-weight:700;flex:none;text-align:center}
+  .pass .mark{color:var(--pass)}.fail .mark{color:var(--fail)}.skipped .mark{color:var(--skip)}
+  .skipped .name,.skipped .detail{color:var(--skip)}
+  .name{font-size:14px}
+  .detail{font:12px var(--mono);color:var(--dim);margin-top:4px;word-break:break-all}
+  .fail .detail{color:#ffa198}
+  .verdict{font-size:15px;font-weight:700;padding:12px 16px;border-radius:8px;margin-bottom:16px}
+  .verdict.ok{background:rgba(63,185,80,.12);color:var(--pass);border:1px solid rgba(63,185,80,.35)}
+  .verdict.no{background:rgba(248,81,73,.12);color:var(--fail);border:1px solid rgba(248,81,73,.35)}
+  table{width:100%;border-collapse:collapse;font:12px var(--mono)}
+  td{padding:5px 0;vertical-align:top}
+  td:first-child{color:var(--dim);width:145px}
+  pre{background:#0c0e13;border:1px solid var(--line);border-radius:6px;padding:14px;
+      font:12px/1.6 var(--mono);overflow-x:auto;margin:0}
+  .warn{border-left:3px solid var(--warn);padding-left:14px;color:var(--dim);font-size:13px}
+  .warn b{color:var(--warn)}
+  .atk{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .atk:last-child{border-bottom:0}
+  .atk .t{flex:1}
+  .atk .t b{font-weight:500;font-size:14px}
+  .atk .t small{display:block;color:var(--dim);font-size:12px;margin-top:2px}
+  .atk button{background:var(--panel2);border:1px solid var(--line);color:var(--fg);
+    padding:6px 13px;border-radius:6px;cursor:pointer;font-size:13px;flex:none}
+  .atk button:hover{border-color:var(--accent)}
+  .res{font:12px var(--mono);flex:none;width:112px;text-align:right}
+  .res.held{color:var(--pass)}.res.broke{color:var(--fail)}
+  .star{color:var(--warn)}
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:760px){.split{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>modelsig</h1>
+  <span class="badge">ML-DSA-65 · FIPS 204</span>
+</header>
+<div class="sub">Local only — files are read from disk by path, nothing is uploaded, the private key never leaves this machine.</div>
+
+<nav>
+  <button data-tab="verify" class="on">Verify</button>
+  <button data-tab="sign">Sign</button>
+  <button data-tab="keys">Keys</button>
+  <button data-tab="attacks">Attacks</button>
+</nav>
+
+<!-- ================= VERIFY ================= -->
+<div class="tab on" id="tab-verify">
+  <div class="panel">
+    <div class="chain">publisher.key ─signs─→ manifest.json ─contains─→ sha256(model.onnx)
+                          │                          │
+                      model.sig                      │
+                          │                          │
+  publisher.pub ─verifies─┘                          │
+                          └──── re-hash, compare ────┘
+                                      │
+                            only then: open the file</div>
+  </div>
+  <div class="panel">
+    <label>public key</label><input type="text" id="v_pub" value="publisher.pub">
+    <label>artifact</label><input type="text" id="v_art" value="model.onnx">
+    <label>manifest</label><input type="text" id="v_man" value="manifest.json">
+    <label>signature</label><input type="text" id="v_sig" value="model.sig">
+    <button class="go" id="v_run">Run the four checks</button>
+    <div class="hint">Paths relative to <code>{{.Cwd}}</code>, or absolute.</div>
+  </div>
+  <div id="v_out"></div>
+  <div class="panel warn">
+    <b>What this does not prove.</b> Verification is only as good as the public key you
+    started with — if an attacker gave you <code>publisher.pub</code>, everything passes
+    and means nothing. A complete, authentic <i>older</i> release also passes every check:
+    signatures prove authenticity, never freshness.
+  </div>
+</div>
+
+<!-- ================= SIGN ================= -->
+<div class="tab" id="tab-sign">
+  <div class="panel">
+    <div class="split">
+      <div>
+        <label>private key</label><input type="text" id="s_key" value="publisher.key">
+        <label>artifact to sign</label><input type="text" id="s_art" value="model.onnx">
+        <label>training source</label><input type="text" id="s_src" value="imagenet-1k subset A, commit 9f2c1ab">
+        <label>version</label><input type="text" id="s_ver" value="v1.0.0">
+      </div>
+      <div>
+        <label>manifest output</label><input type="text" id="s_man" value="manifest.json">
+        <label>signature output</label><input type="text" id="s_sig" value="model.sig">
+        <div class="hint" style="margin-top:18px">
+          The artifact is streamed through SHA-256 from disk — a multi-gigabyte
+          model never enters memory. The manifest is written first, then read
+          back and <b>those exact bytes</b> are signed.
+        </div>
+      </div>
+    </div>
+    <button class="go" id="s_prev">Preview manifest</button>
+    <button class="go" id="s_run" style="background:var(--pass)">Sign</button>
+  </div>
+  <div id="s_out"></div>
+</div>
+
+<!-- ================= KEYS ================= -->
+<div class="tab" id="tab-keys">
+  <div class="panel">
+    <label>output basename</label><input type="text" id="k_out" value="publisher">
+    <button class="go" id="k_run">Generate ML-DSA-65 keypair</button>
+    <div class="hint">Writes <code>&lt;name&gt;.pub</code> (0644) and <code>&lt;name&gt;.key</code> (0600) in {{.Cwd}}.</div>
+  </div>
+  <div id="k_out_res"></div>
+  <div class="panel warn">
+    <b>The private key is a plaintext file on disk.</b> No passphrase, no KDF, no HSM —
+    mode 0600 is the only protection. Anyone who reads it becomes the publisher,
+    permanently: there is no revocation, no expiry and no transparency log in this design.
+  </div>
+</div>
+
+<!-- ================= ATTACKS ================= -->
+<div class="tab" id="tab-attacks">
+  <div class="panel">
+    <div class="hint" style="margin:0 0 12px">
+      Every attack runs against <b>copies in a temp directory</b>. Your files on disk are never modified.
+    </div>
+    <div class="split">
+      <div>
+        <label>public key</label><input type="text" id="a_pub" value="publisher.pub">
+        <label>private key <span style="text-transform:none">(only for the publisher-signed case)</span></label>
+        <input type="text" id="a_key" value="publisher.key">
+      </div>
+      <div>
+        <label>artifact</label><input type="text" id="a_art" value="model.onnx">
+        <label>manifest</label><input type="text" id="a_man" value="manifest.json">
+        <label>signature</label><input type="text" id="a_sig" value="model.sig">
+      </div>
+    </div>
+    <button class="go" id="a_all">Run all attacks</button>
+  </div>
+  <div class="panel" id="a_list"></div>
+  <div id="a_out"></div>
+</div>
+
+</div>
+
+<script>
+const TOKEN = "{{.Token}}";
+const $ = id => document.getElementById(id);
+const MARK = {pass:"✓", fail:"✗", skipped:"·"};
+const esc = s => String(s).replace(/[&<>"']/g, c =>
+  ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.remove("on"));
+  document.querySelectorAll(".tab").forEach(x => x.classList.remove("on"));
+  b.classList.add("on");
+  $("tab-" + b.dataset.tab).classList.add("on");
+});
+
+async function api(path, body) {
+  const res = await fetch(path + "?t=" + TOKEN, {
+    method:"POST",
+    headers:{"Content-Type":"application/json","X-Modelsig-Token":TOKEN},
+    body: JSON.stringify(body||{}),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(text.trim());
+  return JSON.parse(text);
+}
+
+function pipeline(r) {
+  const v = r.ok
+    ? '<div class="verdict ok">VERIFIED — exit ' + r.exit_code + '</div>'
+    : '<div class="verdict no">REFUSED — exit ' + r.exit_code + '</div>';
+  const rows = r.checks.map(c =>
+    '<div class="check ' + c.status + '"><div class="mark">' + MARK[c.status] + '</div>' +
+    '<div><div class="name">' + esc(c.name) + '</div>' +
+    (c.detail ? '<div class="detail">' + esc(c.detail) + '</div>' : '') +
+    '</div></div>').join("");
+  return '<div class="panel">' + v + rows + '</div>';
+}
+
+function provenance(m) {
+  if (!m) return "";
+  const row = (k,v) => '<tr><td>' + k + '</td><td>' + esc(String(v)) + '</td></tr>';
+  return '<div class="panel"><table>' +
+    row("artifact", m.artifact_name) + row("bytes", m.artifact_bytes) +
+    row("digest", m.digest) + row("hash_alg", m.hash_alg) + row("sig_alg", m.sig_alg) +
+    row("training_source", m.training_source) + row("version", m.version) +
+    row("created_at", m.created_at) + '</table></div>';
+}
+
+function fail(el, e) {
+  el.innerHTML = '<div class="panel"><div class="verdict no">ERROR</div><div class="detail"></div></div>';
+  el.querySelector(".detail").textContent = e.message;
+}
+
+// ---- verify ----
+$("v_run").onclick = async () => {
+  const b = $("v_run"); b.disabled = true; b.textContent = "Running…";
+  try {
+    const r = await api("/api/verify", {
+      pub:$("v_pub").value.trim(), artifact:$("v_art").value.trim(),
+      manifest:$("v_man").value.trim(), sig:$("v_sig").value.trim()});
+    $("v_out").innerHTML = pipeline(r) + provenance(r.manifest);
+  } catch(e) { fail($("v_out"), e); }
+  finally { b.disabled = false; b.textContent = "Run the four checks"; }
+};
+
+// ---- sign ----
+$("s_prev").onclick = async () => {
+  try {
+    const r = await api("/api/preview", {
+      artifact:$("s_art").value.trim(), training_source:$("s_src").value,
+      version:$("s_ver").value});
+    $("s_out").innerHTML = '<div class="panel"><div class="hint" style="margin:0 0 10px">' +
+      'Not signed yet. This is what would be signed:</div><pre>' +
+      esc(r.manifest_text) + '</pre></div>';
+  } catch(e) { fail($("s_out"), e); }
+};
+
+$("s_run").onclick = async () => {
+  const b = $("s_run"); b.disabled = true; b.textContent = "Signing…";
+  try {
+    const r = await api("/api/sign", {
+      key:$("s_key").value.trim(), artifact:$("s_art").value.trim(),
+      training_source:$("s_src").value, version:$("s_ver").value,
+      man_out:$("s_man").value.trim(), sig_out:$("s_sig").value.trim()});
+    const row = (k,v) => '<tr><td>' + k + '</td><td>' + esc(String(v)) + '</td></tr>';
+    $("s_out").innerHTML =
+      '<div class="panel"><div class="verdict ok">SIGNED</div><table>' +
+      row("artifact bytes", r.artifact_bytes) + row("digest", r.digest) +
+      row("manifest", r.manifest_path + "  (" + r.manifest_bytes + " bytes)") +
+      row("signature", r.sig_path + "  (" + r.sig_bytes + " bytes)") +
+      row("elapsed", r.elapsed) + '</table></div>' +
+      '<div class="panel"><div class="hint" style="margin:0 0 10px">Signed bytes — ' +
+      'exactly what a verifier reads back from disk:</div><pre>' +
+      esc(r.manifest_text) + '</pre></div>';
+  } catch(e) { fail($("s_out"), e); }
+  finally { b.disabled = false; b.textContent = "Sign"; }
+};
+
+// ---- keys ----
+$("k_run").onclick = async () => {
+  const b = $("k_run"); b.disabled = true; b.textContent = "Generating…";
+  try {
+    const r = await api("/api/keygen", {out:$("k_out").value.trim()});
+    const row = (k,v) => '<tr><td>' + k + '</td><td>' + esc(String(v)) + '</td></tr>';
+    $("k_out_res").innerHTML = '<div class="panel"><div class="verdict ok">KEYPAIR WRITTEN</div><table>' +
+      row("algorithm", r.algorithm) +
+      row(r.pub_path, r.pub_bytes + " bytes  (0644)") +
+      row(r.key_path, r.key_bytes + " bytes  (" + r.key_mode + ")") +
+      '</table></div>';
+  } catch(e) { fail($("k_out_res"), e); }
+  finally { b.disabled = false; b.textContent = "Generate ML-DSA-65 keypair"; }
+};
+
+// ---- attacks ----
+let ATTACKS = [];
+const STAR = new Set(["tamper_weights","tamper_manifest","rollback","alg_unsigned","alg_signed","wrong_key"]);
+
+async function loadAttacks() {
+  ATTACKS = await api("/api/attacks", {});
+  $("a_list").innerHTML = ATTACKS.map(a =>
+    '<div class="atk" id="atk-' + a.id + '">' +
+      '<div class="t"><b>' + (STAR.has(a.id) ? '<span class="star">★</span> ' : '') +
+        esc(a.name) + '</b><small>' + esc(a.why) + '</small></div>' +
+      '<div class="res" id="res-' + a.id + '">want ' + a.want_exit + '</div>' +
+      '<button data-id="' + a.id + '">Run</button>' +
+    '</div>').join("");
+  $("a_list").querySelectorAll("button").forEach(b => b.onclick = () => runAttack(b.dataset.id));
+}
+
+async function runAttack(id) {
+  const cell = $("res-" + id);
+  cell.textContent = "…";
+  cell.className = "res";
+  try {
+    const r = await api("/api/attack", {
+      id, pub:$("a_pub").value.trim(), key:$("a_key").value.trim(),
+      artifact:$("a_art").value.trim(), manifest:$("a_man").value.trim(),
+      sig:$("a_sig").value.trim()});
+    cell.textContent = (r.held ? "held · exit " : "BROKE · exit ") + r.result.exit_code;
+    cell.className = "res " + (r.held ? "held" : "broke");
+    $("a_out").innerHTML = '<div class="panel"><div class="hint" style="margin:0 0 12px">' +
+      esc(ATTACKS.find(a => a.id === id).name) + '</div></div>' + pipeline(r.result);
+    return r.held;
+  } catch(e) {
+    cell.textContent = "error";
+    cell.className = "res broke";
+    fail($("a_out"), e);
+    return false;
+  }
+}
+
+$("a_all").onclick = async () => {
+  const b = $("a_all"); b.disabled = true;
+  let held = 0;
+  for (const a of ATTACKS) { if (await runAttack(a.id)) held++; }
+  $("a_out").innerHTML = '<div class="panel"><div class="verdict ' +
+    (held === ATTACKS.length ? 'ok">ALL ' + held + ' ATTACKS REFUSED' :
+     'no">' + (ATTACKS.length - held) + ' OF ' + ATTACKS.length + ' GOT THROUGH') +
+    '</div></div>';
+  b.disabled = false;
+};
+
+loadAttacks().catch(e => fail($("a_out"), e));
+</script>
+</body>
+</html>

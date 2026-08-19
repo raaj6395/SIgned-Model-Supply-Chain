@@ -60,6 +60,33 @@ script is portable in practice, but **Linux is not verified**: the Go build and
 the binary have never been executed there. `shellcheck` is not installed on the
 build machine and was not run.
 
+## 2b. Web UI
+
+`modelsig serve` starts a local-only web interface on `127.0.0.1` with four
+screens: keygen, sign, verify, and a live attack playground.
+
+```sh
+./modelsig serve
+# open the printed URL -- it carries a required per-run token
+```
+
+Nothing is uploaded. The browser sends file *paths*; the Go process on the same
+machine streams them from disk, so a multi-gigabyte model still hashes in
+constant memory. The private key never leaves the machine and is never sent over
+the socket.
+
+**Why it is not a hosted app:** if a server signed on the publisher's behalf,
+whoever ran that server could impersonate any publisher, and the tool would stop
+proving authorship. Local-only signing is the whole point.
+
+**Access control:** binding to loopback stops remote hosts but not local browsers
+— any page you visit can POST to `127.0.0.1`. A 128-bit per-run token in the URL,
+plus an `Origin` check, is the actual gate.
+
+The web UI never reimplements the checks: `/api/verify` calls the same
+`runChecks()` the CLI uses, so the two cannot disagree. Verified by signing a
+bundle in the browser and verifying it with the CLI.
+
 ## 3. Failure cases and exit codes
 
 Exit codes: `0` success, `2` check 1 signature, `3` check 2 algorithm,
