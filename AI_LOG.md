@@ -46,3 +46,15 @@ Every human input and AI action in this repo, in order.
 **Files changed:** `main.go`, `meta.json` (new)
 
 ---
+## [00:40] Blocks 1-4 rebuilt to spec: keygen, sign, verify, load, demo.sh
+- Asked: full build to an explicit spec -- flat manifest fields in a fixed order, no maps/floats/interface{}, manifest.json as the literal name, four checks in one shared function returning a typed error carrying the exit code, demo.sh with five attacks.
+- Got right: all four checks in the required order with distinct exit codes (2 signature / 3 algorithm / 4 digest); artifact provably unopenable on any failure path (single os.Open sits after runChecks returns nil); sign re-reads manifest.json from disk and signs those bytes, so "signed exactly what the verifier reads" is structural, not a promise; digest and first-16-bytes cross-checked against system shasum and xxd.
+- Got wrong: my first demo.sh used `dd bs=1 seek=500000 count=1`, which is 500k one-byte syscalls -- it hung past a 5 minute timeout. Dropping count=1 fixed it. I also left half-written scaffolding in attack 4b on the first pass and had to rewrite the script.
+- Also caught: attack 4 AS SPECIFIED does not test check 2 at all. Editing sig_alg inside the signed region dies at check 1, so the algorithm check never executes. Added attack 4b -- attacker signs the Ed25519-declaring manifest with their own key, so check 1 passes legitimately and check 2 is what refuses (exit 3). That is the only case that actually exercises "never dispatch on the manifest algorithm field". Required a signraw subcommand to sign an arbitrary file's exact bytes.
+- Verified against: real signatures read from $(go env GOPATH)/pkg/mod/github.com/cloudflare/circl@v1.6.5 before writing code, NOT from memory. Three differed from the obvious guess: SignTo writes into a caller-allocated slice and panics if it is short (not Sign() returning bytes); Verify returns a bare bool with no error; UnmarshalBinary rejects wrong-length input. circl v1.6.5 builds fine on Go 1.25.6, so no need to pin @v1.6.0. Full demo.sh output: happy path exit 0, attacks exit 4/2/4/2/3/2.
+- Rejected: pinning circl @v1.6.0 (unnecessary, v1.6.5 builds); a third-party CLI library (flag + os.Args[1] as instructed); demoing only the five attacks as written (case 4 would have been a false pass).
+- Known limits: `sed -i ''` in demo.sh is macOS-only, will not run on Linux. Rollback is only half-demonstrated -- a complete authentic v1 bundle (v1 manifest + v1 sig + v1 artifact) passes all four checks, because it genuinely is the publisher's. Signatures prove authenticity, never freshness.
+
+**Files changed:** `main.go`, `meta.json`, `demo.sh` (new)
+
+---

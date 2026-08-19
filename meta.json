@@ -1,7 +1,4 @@
 {
   "training_source": "imagenet-1k subset A, commit 9f2c1ab",
-  "model_version": "v1.0.0",
-  "architecture": "resnet50",
-  "publisher": "qnu-labs",
-  "license": "Apache-2.0"
+  "version": "v1.0.0"
 }

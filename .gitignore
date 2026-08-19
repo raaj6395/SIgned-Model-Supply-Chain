@@ -1,5 +1,8 @@
 model.onnx
+model-v2.onnx
 publisher.key
 publisher.pub
+manifest.json
 *.sig
-*.manifest.json
+demo-work/
+modelsig
