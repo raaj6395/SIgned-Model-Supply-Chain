@@ -1,86 +1,180 @@
 # AI Activity Log
 
-Every human input and AI action in this repo, in order.
+Every human prompt in this session, in order, with a short description of what
+the AI did in response. Human asks are paraphrased to their substance; AI
+responses are summarised, not pasted.
+
+Session date: 2026-08-19
 
 ---
 
-## 2026-08-19
+### 1. "before we do anything in this repo i want to log every ai activity we do it here so make a .md file to record every conversation and step human input and ai doing"
 
-### Entry 1
-**Human:** before we do anything in this repo i want to log every ai activity we do it here so make a .md file to record every conversation and step human input and ai doing
-
-**AI:**
-- Ran `ls -a`, `git log --oneline -5` — directory empty, no files tracked here.
-- Created `AI_LOG.md` with this format.
-
-**Files changed:** `AI_LOG.md` (new)
+Checked the repo (empty, git root is the home directory). Created `AI_LOG.md`.
 
 ---
-## [00:05] Read the plan, write a theory-only SOLUTION.md
-- Asked: read PLAN_AND_PROBLEM_STATEMENT.md, do not implement, write SOLUTION.md explaining step by step how the system works, theoretically sound.
-- Got right: trust chain (key -> sig -> manifest -> digest -> bytes); the four verify checks and why their *order* is the security property; the marshal-once-sign-those-exact-bytes canonicalisation trap; named rollback as only half-solved (v1 manifest + v1 sig + v1 artefact still verifies).
-- Got wrong: nothing caught yet. I nearly wrote ML-DSA-65 key/sig sizes from memory, which CLAUDE.md §1 forbids — stopped and measured instead.
-- Verified against: live run of cloudflare/circl v1.6.5 on Go 1.25.6 (scratchpad). Scheme name "ML-DSA-65"; pk 1952 B, sk 4032 B, sig 3309 B, seed 32 B; good sig verifies, mutated msg fails, mismatched ctx fails (so ctx is bound into the signature). NOT verified against FIPS 204 itself — flagged in SOLUTION.md §12.
-- Rejected: (a) defining a strict canonical-JSON form and re-deriving it on the verify side — more code, silent failure mode; chose sign-the-bytes-you-wrote instead. (b) Writing sizes from memory. (c) Implementing anything — user asked for theory only.
 
-**Files changed:** `SOLUTION.md` (new)
+### 2. "read the plan and problem statement .md file, get a context of it, do not implement it right now, make another solution.md file where how this system works step by step written, must work theoretically"
+
+Read the brief and `CLAUDE.md`. Refused to write PQC sizes from memory (CLAUDE.md §1 forbids it) — pulled `cloudflare/circl` v1.6.5 and measured them instead: pk 1952 B, sk 4032 B, sig 3309 B, seed 32 B. Also confirmed a mismatched context string fails verification. Wrote `SOLUTION.md`: trust chain, per-command walkthroughs, the design decision, what it does not solve, verified-vs-assumed.
 
 ---
-## [00:12] Block 1 — prove the primitive works
-- Asked: main.go that generates an ML-DSA-65 keypair, signs "hello", verifies it, also verifies a tampered message and a wrong context string (both must be false), prints scheme/pk/sk/sig/seed sizes, exits non-zero if any result is wrong.
-- Got right: all three verifications behave as required; sizes printed from len() of the actual serialised keys rather than the library constants, so they are measurements. go vet clean, exit 0.
-- Got wrong: nothing caught yet. Note: go.mod, go.sum and an empty main.go already existed in the repo — `go mod init` failed and I read main.go before writing rather than assuming it was mine to clobber.
-- Verified against: `go run .` output on this machine, circl v1.6.5 / Go 1.25.6 — ML-DSA-65, pk 1952 B, sk 4032 B, sig 3309 B, seed 32 B; good=true, tampered=false, wrongCtx=false, exit 0. Still NOT verified against FIPS 204 itself.
-- Rejected: signing with a nil context (chose ctx="modelsig/v1" for domain separation, and the wrong-ctx check demonstrates the binding); printing the library size constants instead of measured lengths; a separate test file (the non-zero exit is the self-check).
 
-**Files changed:** `main.go`
+### 3. "what is .onnx file type?"
+
+Explained ONNX: protobuf graph + weight tensors, portable across runtimes. Made the point that matters for the build — ONNX is safer than pickle (no execution by design) but parsing it is still a large C++ attack surface, which is why verify-before-parse exists. Noted our tool treats it as opaque bytes.
 
 ---
-## [00:25] Block 2 — manifest and sign
-- Asked: meta.json with arbitrary relevant key/value pairs; keep filenames consistent so sign and verify cannot mismatch.
-- Got right: keygen writes publisher.pub (1952 B) / publisher.key (4032 B, mode 0600 confirmed in ls); streaming SHA-256 via io.CopyBuffer with a 1 MiB buffer; manifest marshalled ONCE, the same bytes written to disk and signed; detached 3309 B .sig. Manifest path derived from -o (model.sig -> model.manifest.json) so there is no second flag to get wrong.
-- Got wrong: nothing caught yet. Noted a real limit: artefact_name stores the path as passed (-i ./dir/model.onnx records that string, not the basename). Digest is what binds, so this is cosmetic, but verify must not treat that field as a filesystem path.
-- Verified against: `go run . sign` output cross-checked with system `shasum -a 256 model.onnx` -- both 65cbdaa3e7a564143aac89cda095d6e4dc7d70e7567b28b44f71ab9b4305b1e0. So the streaming hash is correct, not merely self-consistent. go vet clean. Exit condition met: artefact + manifest + signature on disk.
-- Rejected: a separate -manifest flag (two flags = two ways to mismatch); re-marshalling the manifest on the verify side (silent-failure trap, SOLUTION.md section 5); a typed metadata struct (map[string]string takes arbitrary pairs and Go sorts map keys on marshal, which is free canonicalisation).
 
-**Files changed:** `main.go`, `meta.json` (new)
+### 4. "write in main.go: generate an ML-DSA-65 keypair, sign 'hello', verify, also verify a tampered message and a wrong context string, print sizes, exit non-zero if any result is wrong"
+
+Found `go.mod` and an empty `main.go` already present — read before writing rather than clobbering. Wrote Block 1. Output: ML-DSA-65, 1952/4032/3309, good=true, tampered=false, wrongCtx=false, exit 0.
 
 ---
-## [00:40] Blocks 1-4 rebuilt to spec: keygen, sign, verify, load, demo.sh
-- Asked: full build to an explicit spec -- flat manifest fields in a fixed order, no maps/floats/interface{}, manifest.json as the literal name, four checks in one shared function returning a typed error carrying the exit code, demo.sh with five attacks.
-- Got right: all four checks in the required order with distinct exit codes (2 signature / 3 algorithm / 4 digest); artifact provably unopenable on any failure path (single os.Open sits after runChecks returns nil); sign re-reads manifest.json from disk and signs those bytes, so "signed exactly what the verifier reads" is structural, not a promise; digest and first-16-bytes cross-checked against system shasum and xxd.
-- Got wrong: my first demo.sh used `dd bs=1 seek=500000 count=1`, which is 500k one-byte syscalls -- it hung past a 5 minute timeout. Dropping count=1 fixed it. I also left half-written scaffolding in attack 4b on the first pass and had to rewrite the script.
-- Also caught: attack 4 AS SPECIFIED does not test check 2 at all. Editing sig_alg inside the signed region dies at check 1, so the algorithm check never executes. Added attack 4b -- attacker signs the Ed25519-declaring manifest with their own key, so check 1 passes legitimately and check 2 is what refuses (exit 3). That is the only case that actually exercises "never dispatch on the manifest algorithm field". Required a signraw subcommand to sign an arbitrary file's exact bytes.
-- Verified against: real signatures read from $(go env GOPATH)/pkg/mod/github.com/cloudflare/circl@v1.6.5 before writing code, NOT from memory. Three differed from the obvious guess: SignTo writes into a caller-allocated slice and panics if it is short (not Sign() returning bytes); Verify returns a bare bool with no error; UnmarshalBinary rejects wrong-length input. circl v1.6.5 builds fine on Go 1.25.6, so no need to pin @v1.6.0. Full demo.sh output: happy path exit 0, attacks exit 4/2/4/2/3/2.
-- Rejected: pinning circl @v1.6.0 (unnecessary, v1.6.5 builds); a third-party CLI library (flag + os.Args[1] as instructed); demoing only the five attacks as written (case 4 would have been a false pass).
-- Known limits: `sed -i ''` in demo.sh is macOS-only, will not run on Linux. Rollback is only half-demonstrated -- a complete authentic v1 bundle (v1 manifest + v1 sig + v1 artifact) passes all four checks, because it genuinely is the publisher's. Signatures prove authenticity, never freshness.
 
-**Files changed:** `main.go`, `meta.json`, `demo.sh` (new)
+### 5. "i think at this point we have basic setup to sign and verify msg, now according to plan what is next thing we have to do?"
+
+Said Block 2: subcommand dispatch, `keygen`, streaming SHA-256, manifest, detached `.sig`. Flagged two decisions needing an answer — what goes in `meta.json`, and the `sign -o model.sig` vs `verify -m manifest.json` filename mismatch.
 
 ---
-## [00:55] Audit blocks 1-4 against spec + write NOTES.md
 
-**Human (verbatim):**
-> Blocks 1–4 are done. Do not change any code yet. Read SOLUTION.md, then read every file in the repo, then answer in two parts.
-> PART 1 — Does the output match the requirement? Run the code and show me the REAL terminal output, not a description of it. [...] Then give me one table, one row per requirement from Blocks 1–4. Check the sizes against the standard, not against what the program says it did [...] Mark anything you cannot prove with a command as NOT PROVEN. Do not mark it PASS because the code looks correct.
-> PART 2 — Explain it to me, short. I have to demo this and answer questions. Write NOTES.md. [...] Then tell me, in chat and not in a file, the one thing in this code you are least confident is correct.
+### 6. "for the meta.json take random relevant key value pairs, make file name consistent to avoid error or any mismatch"
 
-**AI (crux):**
-- Ran every command, pasted real output. Built a 30-row requirement table. Sizes match the standard: pk 1952 / sk 4032 / sig 3309.
-- Proved empirically rather than by reading: streaming (2 GB artifact -> 4.25 MB peak RSS via `/usr/bin/time -l`); no re-marshal (appending ONE space to manifest.json -> exit 2); check ordering; 0600 on the key.
-- Wrote NOTES.md, 8 sections.
-
-**Got wrong / found (3 defects):**
-1. **Exit code 5 does not exist.** Spec asked for 2/3/4/5 distinct. Missing files inherit the code of whichever check read them first: missing manifest/sig/pubkey -> 2, missing artifact -> 4. A missing file is not a signature failure.
-2. **demo.sh asserts nothing.** It only prints `$?`. `./demo.sh` exits 0 no matter what the attacks do. If a failure case silently started passing, the output would look identical. It is a demo, not a test.
-3. **"artifact cannot be opened on any failure path" is only PARTIAL.** Two os.Open calls exist: main.go:108 (inside hashArtifact) and main.go:348 (load's "use" open). L348 is genuinely unreachable unless runChecks returns nil. But check 3 must open the artifact to hash it, so on a check-3 failure the file WAS opened -- and it still prints "REFUSED: artifact was not opened". Proven with chmod 000. Accurate claim is narrower: never opened for use, and never opened at all before checks 1 and 2 pass.
-
-**Also caught:** `grep "FAKE:\|GUESS:"` returns nothing -- no markers were ever written, contrary to CLAUDE.md section 2. NOTES.md section 7 reconstructs the list by reading the code instead. SOLUTION.md is stale (describes the old nested-metadata manifest and derived model.manifest.json filename).
-
-**Least confident (told in chat):** the `size != m.ArtifactBytes` check at main.go:289 is dead code -- it runs after the digest compare, so it can only fire on a SHA-256 collision between files of different lengths. More useful before the hash, as a cheap early reject.
-
-**Verified against:** real terminal output on this machine, not description. FIPS 204 itself still NOT consulted for the size figures.
-
-**Files changed:** `NOTES.md` (new)
+Wrote `meta.json`, added `keygen` and `sign`. Derived the manifest name from `-o` so the two could not drift. Cross-checked the digest against system `shasum` — matched. Three files on disk, Block 2 exit condition met.
 
 ---
+
+### 7. Full rebuild spec: "Build a Go CLI tool called modelsig from scratch… Blocks 1–4… read the real function signatures in $(go env GOPATH)/pkg/mod, do not write them from memory… Stop after each block."
+
+Read circl's real signatures first. Reported three that differ from the obvious guess: `SignTo` writes into a caller-allocated slice and panics if short; `Verify` returns a bare bool with no error; `UnmarshalBinary` rejects wrong-length input. Noted circl v1.6.5 builds on Go 1.25.6, so no need to pin @v1.6.0. Delivered Block 1 to the new spec and stopped.
+
+---
+
+### 8. "do all"
+
+Rebuilt Blocks 2–4: flat manifest fields in the specified order, no maps/floats/interface{}, four checks in one shared `runChecks` returning a typed error carrying the exit code, `demo.sh` with five attacks.
+
+**Got wrong:** first `demo.sh` used `dd bs=1 seek=500000 count=1` — 500k one-byte syscalls, hung past a 5-minute timeout. Fixed by dropping `count=1`. Also left half-written scaffolding in attack 4b and had to rewrite the script.
+
+**Caught:** attack 4 as specified does not test check 2 at all — editing `sig_alg` inside the signed region dies at check 1. Added attack 4b and a `signraw` subcommand to exercise check 2 properly.
+
+---
+
+### 9. Audit request: "Do not change any code yet… run the code and show me the REAL terminal output… one table, one row per requirement… mark anything you cannot prove with a command as NOT PROVEN… then write NOTES.md."
+
+Ran everything, pasted real output, built a 30-row table. Proved empirically rather than by reading: streaming (2 GB artefact → 4.25 MB peak RSS), no re-marshal (appending one space to `manifest.json` → exit 2), 0600 on the key. Wrote `NOTES.md`.
+
+**Three defects found:**
+1. Exit code 5 does not exist — missing files inherited exit 2 or 4, reporting "digest mismatch" when the truth was "file not found".
+2. `demo.sh` printed exit codes but asserted nothing; it exited 0 regardless.
+3. "artefact cannot be opened on any failure path" was only partly true — check 3 must open it to hash it, yet it still printed "was not opened".
+
+Also caught: `grep "FAKE:\|GUESS:"` returned nothing — the markers CLAUDE.md §2 requires were never written during the build, so the NOTES.md §7 honesty list had to be reconstructed by reading code. A process miss, caught after the fact.
+
+**Least confident (told in chat):** the `artifact_bytes` comparison is dead code — it runs after the digest compare, so it can only fire on a SHA-256 collision between files of different lengths.
+
+---
+
+### 10. "are you maintaining AI_LOG file?"
+
+Yes, but it had fallen one exchange behind — the audit was not in it. Appended the missing entry and committed.
+
+---
+
+### 11. "do not write exact ai output, write a crux of it else it becomes so big; human input write as it is"
+
+Adopted the format: human input verbatim, AI side compressed to the gist.
+
+---
+
+### 12. Parts 1–8: fix the three defects, confirm 4b, robustness cases, SOLUTION drift, AI_LOG, threat model, README, final pass.
+
+**Part 1.** Chose option (i) for exit 5 — a `preflight()` check naming the offending path, because a wrong error message is worse than a missing one. Added `expect_exit`, tracked `FAILED`, exit 1 at the end; proved it catches failures by inverting one expectation. Replaced `sed -i ''` with `sed -i.bak`, used `dd` for the binary tamper, and dropped `status=none` and `\xff` as non-POSIX. 22 cases, all PASS.
+
+---
+
+### 13. "docker is up" → then "taking too much time"
+
+Started a Linux run via Docker, cancelled on request. Linux left explicitly NOT PROVEN rather than claimed.
+
+---
+
+### 14. Re-issued Parts 1–8.
+
+**Part 2.** Confirmed the original 4b used the *attacker's* keypair, which proved nothing — a verifier already trusting the attacker's key has lost regardless of the algorithm field. The critique was correct. Replaced with: real `publisher.key` signs a manifest declaring `Ed25519`, verified against real `publisher.pub` → check 1 passes, check 2 refuses, exit 3.
+
+**Got wrong:** the first control test was invalid — editing `sig_alg` back without re-signing changes the bytes, so exit 2 was correct and the test proved nothing. Replaced with an A/B control that re-signs each variant. Corrected `NOTES.md` §6.
+
+---
+
+### 15. Parts 3–9: report robustness, cheap portability check, SOLUTION drift, AI_LOG, threat model, README, final pass.
+
+**Part 3.** Reported all 22 cases. Answered the three questions a green table cannot: three of five panic-capable paths are protected **only by circl**, not our code — we pass an arbitrary-length `[]byte` to `Verify` with no length check of our own. Found one misleading message: `REFUSED: artefact was not opened` was false on every check-3 failure.
+
+---
+
+### 16. "go ahead"
+
+Fixed both message defects: "not opened **for use**", and the check-1 message no longer implies a key mismatch when the real cause is malformed input. Suite still 22/22.
+
+**Part 4.** Portability audit: no bash-only constructs, no BSD/GNU-divergent commands. Script runs clean under `/bin/sh` **and `dash`** — which is Debian and Ubuntu's `/bin/sh`. `shellcheck` not installed, said so rather than skipping silently. Go binary on Linux still unverified.
+
+---
+
+### 17. "go ahead"
+
+**Part 5.** Added a dated "Deviations from this design" section to `SOLUTION.md`. Diffing the doc against the code found **nine** drifts, not the two named: field renames, an added `version` field, `io.Copy` vs `io.CopyBuffer`, exit code 5 and `preflight()`, `signraw`, the unreachable length comparison, and the narrowed refusal message. All stale-doc, no code defects.
+
+---
+
+### 18. "go run main.go → usage: modelsig… exit status 2. explain"
+
+Explained that this is correct — `main.go` is no longer a demo, it is a CLI requiring a subcommand. Flagged that exit 2 is overloaded: it means both "bad invocation" and "check 1 signature failed".
+
+---
+
+### 19. Full audit against the brief: line-by-line table, SOLUTION.md vs code, what is missing, fix only one-line gaps, four questions in chat.
+
+Produced the requirement table. All 8 required manifest fields present.
+
+**Found:** "canonical JSON" is a **PARTIAL** — the manifest is deterministic, not canonical. Proved it: Go escapes `<`, `>`, `&` as `<` etc., which RFC 8785 does not. Added a `// GUESS:` marker at `main.go:173`.
+
+**MUST FIX at that point:** `THREAT_MODEL.md`, `## What this missed`, and `README.md` did not exist.
+
+**Adversarial finding (the important one):** a real **TOCTOU** defect. `hashArtifact` opens the artefact by path at `main.go:295`; `load` opens the same path again at `main.go:365` — two separate opens, so the bytes verified are not provably the bytes read. Demonstrated the mechanism with a symlink swap. Also noted "verification happens before parsing" is satisfied only vacuously: nothing is ever parsed, so the gate stands in front of nothing.
+
+---
+
+### 20. "Two files, fast, no stopping. THREAT_MODEL.md and README.md."
+
+Wrote `THREAT_MODEL.md` — assets, trust-boundary diagram, 15 numbered threats each marked mitigated / partly / not, two lines for the stolen-key case, `## What this missed` left empty. Wrote `README.md` — eight sections, non-goals verbatim from the brief, 22-case table with the brief's five starred and 4b as its own row, §7 left empty. Committed.
+
+---
+
+### 21. "can write everything human asked in conversation in AI_LOG.md and what ai did in return of every prompt in small just description"
+
+Rewrote this file as a complete chronological record of every prompt and response.
+
+---
+
+## Summary — what the AI got wrong
+
+Kept separate because an empty "got wrong" column reads worse than a real one.
+
+1. **Never wrote the `// FAKE:` / `// GUESS:` markers during the build**, though CLAUDE.md §2 required them. The honesty list had to be reconstructed by reading code. Caught by grep during the audit, not during the work.
+2. **`dd bs=1 seek=500000 count=1`** in the first `demo.sh` — 500k one-byte syscalls, hung past a 5-minute timeout.
+3. **Left half-written scaffolding** in the first attack 4b and had to rewrite the script.
+4. **Built attack 4b with the attacker's own keypair**, which proved nothing about check 2. Caught by human review, not by the test — the test passed.
+5. **First 4b control test was invalid** — editing `sig_alg` back without re-signing changes the bytes, so the exit 2 it produced was correct and meaningless.
+6. **`REFUSED: artefact was not opened`** was false on every check-3 failure, since check 3 must open the file to hash it.
+7. **`demo.sh` asserted nothing** for four blocks — it printed exit codes and exited 0 regardless.
+8. **Exit code 5 was specified and never implemented**; missing files reported "digest mismatch".
+9. **Called the manifest "canonical JSON"** in SOLUTION.md when it is only deterministic.
+10. **Shipped a TOCTOU defect** — two separate opens of the artefact path — undetected until the adversarial pass.
+
+## Still not verified
+
+- **FIPS 204 itself was never consulted.** Every key and signature size comes from running circl, not from reading the standard.
+- **Linux was never executed.** `dash` passes 22/22, but the Go build and binary have not run there.
+- **`shellcheck` was never run** — not installed on the build machine.
+- **No real parser sits behind the gate**, so verify-before-parse is correct in code but untested.
