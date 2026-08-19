@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>modelsig — signed model supply chain</title>
+<script src="/static/wasm_exec.js"></script>
+<style>
+:root{--bg:#0d0f14;--panel:#161920;--panel2:#1d212a;--line:#272c37;--fg:#e6e9ef;--dim:#8b93a4;
+--pass:#3fb950;--fail:#f85149;--skip:#4a5262;--accent:#58a6ff;--warn:#e3b341;
+--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,sans-serif}
+.wrap{max-width:1000px;margin:0 auto;padding:26px 20px 90px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:4px}
+h1{font-size:21px;margin:0;letter-spacing:-.01em}
+.badge{font:11px var(--mono);color:var(--pass);border:1px solid rgba(63,185,80,.4);
+background:rgba(63,185,80,.1);padding:3px 9px;border-radius:20px}
+.badge.load{color:var(--warn);border-color:rgba(227,179,65,.4);background:rgba(227,179,65,.1)}
+.sub{color:var(--dim);font-size:13px;margin-bottom:22px}
+nav{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:24px}
+nav button{background:none;border:0;color:var(--dim);padding:11px 18px;font-size:14px;
+cursor:pointer;border-bottom:2px solid transparent}
+nav button.on{color:var(--fg);border-bottom-color:var(--accent)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:20px;margin-bottom:18px}
+.panel h2{font-size:14px;margin:0 0 14px;font-weight:600}
+.panel h2 .n{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;
+border-radius:50%;background:var(--panel2);color:var(--dim);font:11px var(--mono);margin-right:9px}
+label{display:block;font-size:11px;color:var(--dim);margin:12px 0 5px;text-transform:uppercase;letter-spacing:.05em}
+input[type=text]{width:100%;padding:9px 11px;background:#0a0c11;color:var(--fg);
+border:1px solid var(--line);border-radius:6px;font:13px var(--mono)}
+input[type=text]:focus{outline:none;border-color:var(--accent)}
+button.go{padding:10px 18px;font-size:14px;font-weight:600;background:var(--accent);
+color:#04070d;border:0;border-radius:6px;cursor:pointer;margin-right:8px}
+button.go.green{background:var(--pass)}
+button.go.ghost{background:var(--panel2);color:var(--fg);border:1px solid var(--line)}
+button.go:disabled{opacity:.45;cursor:default}
+.drop{border:1.5px dashed var(--line);border-radius:9px;padding:22px;text-align:center;
+color:var(--dim);cursor:pointer;transition:.15s;font-size:13px}
+.drop:hover,.drop.over{border-color:var(--accent);color:var(--fg);background:rgba(88,166,255,.04)}
+.drop.set{border-style:solid;border-color:rgba(63,185,80,.4);color:var(--fg);background:rgba(63,185,80,.05)}
+.drop b{display:block;font:13px var(--mono);margin-bottom:3px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid4{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+@media(max-width:720px){.grid2,.grid4{grid-template-columns:1fr}}
+pre{background:#0a0c11;border:1px solid var(--line);border-radius:7px;padding:14px;
+font:12px/1.6 var(--mono);overflow-x:auto;margin:0;max-height:340px}
+table{width:100%;border-collapse:collapse;font:12px var(--mono)}
+td{padding:5px 0;vertical-align:top}td:first-child{color:var(--dim);width:150px}
+.check{display:flex;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
+.check:last-child{border-bottom:0}
+.mark{width:18px;font-weight:700;flex:none;text-align:center}
+.pass .mark{color:var(--pass)}.fail .mark{color:var(--fail)}.skipped .mark{color:var(--skip)}
+.skipped .cname,.skipped .cdetail{color:var(--skip)}
+.cname{font-size:14px}
+.cdetail{font:12px var(--mono);color:var(--dim);margin-top:4px;word-break:break-all}
+.fail .cdetail{color:#ffa198}
+.verdict{font-size:15px;font-weight:700;padding:13px 16px;border-radius:8px;margin-bottom:16px}
+.verdict.ok{background:rgba(63,185,80,.12);color:var(--pass);border:1px solid rgba(63,185,80,.35)}
+.verdict.no{background:rgba(248,81,73,.12);color:var(--fail);border:1px solid rgba(248,81,73,.35)}
+.warn{border-left:3px solid var(--warn);padding-left:14px;color:var(--dim);font-size:13px}
+.warn b{color:var(--warn)}
+.ok-note{border-left:3px solid var(--pass);padding-left:14px;color:var(--dim);font-size:13px}
+.ok-note b{color:var(--pass)}
+.hint{font-size:12px;color:var(--dim);margin-top:9px}
+.bar{height:4px;background:var(--panel2);border-radius:3px;overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;background:var(--accent);transition:width .1s}
+.chain{font:12px/1.7 var(--mono);color:var(--dim);white-space:pre;overflow-x:auto}
+.pill{display:inline-block;font:11px var(--mono);padding:2px 8px;border-radius:20px;
+background:var(--panel2);color:var(--dim);margin-left:6px}
+.atk{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.atk:last-child{border-bottom:0}.atk .t{flex:1}.atk .t b{font-weight:500;font-size:14px}
+.atk .t small{display:block;color:var(--dim);font-size:12px;margin-top:2px}
+.atk .res{font:12px var(--mono);width:108px;text-align:right;flex:none}
+.atk .res.held{color:var(--pass)}.atk .res.broke{color:var(--fail)}
+.star{color:var(--warn)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="/static/react.js"></script>
+<script src="/static/react-dom.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

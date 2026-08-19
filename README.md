@@ -87,6 +87,34 @@ The web UI never reimplements the checks: `/api/verify` calls the same
 `runChecks()` the CLI uses, so the two cannot disagree. Verified by signing a
 bundle in the browser and verifying it with the CLI.
 
+## 2c. React web UI
+
+```sh
+make          # builds the WASM module and the CLI
+./modelsig web
+# open http://127.0.0.1:8080
+```
+
+Three pages: **Publisher** (generate keys, select a model, sign), **Consumer**
+(supply the four files, watch the checks run), **Attacks** (build a valid bundle
+in the browser, then attack it).
+
+**All cryptography runs in the browser via WebAssembly** — the same Go code as
+the CLI, compiled with `GOOS=js GOARCH=wasm`. The Go server is a static file
+server and nothing else: it never receives a private key, never receives a model
+file, and its verdict is never trusted, because the consumer verifies locally.
+
+This matters. If the server signed on the publisher's behalf, whoever ran it
+could impersonate any publisher and the tool would stop proving authorship. If
+the server verified, the consumer would have to trust it. Neither happens.
+
+The model is streamed through SHA-256 in 1 MB chunks in the browser, so a
+multi-gigabyte file never enters memory whole — the same property the CLI has.
+
+**Interop is verified, not assumed:** a keypair generated in the browser, used
+to sign a manifest in the browser, produces a bundle the CLI accepts with
+`exit 0`. The browser's digest also matches system `shasum -a 256`.
+
 ## 3. Failure cases and exit codes
 
 Exit codes: `0` success, `2` check 1 signature, `3` check 2 algorithm,
