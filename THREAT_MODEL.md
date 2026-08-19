@@ -88,5 +88,3 @@ The signature covers a digest, not the bytes, so the binding is only as strong a
 ## If the attacker holds publisher.key
 
 Every check above passes on anything they choose to sign — the tool answers "who signed this", never "is this safe". There is no revocation, no expiry and no transparency log, so a leaked key cannot be un-trusted and nobody can detect that two different artifacts were signed for the same version.
-
-## What this missed
