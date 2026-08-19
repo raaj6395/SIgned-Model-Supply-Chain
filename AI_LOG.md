@@ -58,3 +58,29 @@ Every human input and AI action in this repo, in order.
 **Files changed:** `main.go`, `meta.json`, `demo.sh` (new)
 
 ---
+## [00:55] Audit blocks 1-4 against spec + write NOTES.md
+
+**Human (verbatim):**
+> Blocks 1–4 are done. Do not change any code yet. Read SOLUTION.md, then read every file in the repo, then answer in two parts.
+> PART 1 — Does the output match the requirement? Run the code and show me the REAL terminal output, not a description of it. [...] Then give me one table, one row per requirement from Blocks 1–4. Check the sizes against the standard, not against what the program says it did [...] Mark anything you cannot prove with a command as NOT PROVEN. Do not mark it PASS because the code looks correct.
+> PART 2 — Explain it to me, short. I have to demo this and answer questions. Write NOTES.md. [...] Then tell me, in chat and not in a file, the one thing in this code you are least confident is correct.
+
+**AI (crux):**
+- Ran every command, pasted real output. Built a 30-row requirement table. Sizes match the standard: pk 1952 / sk 4032 / sig 3309.
+- Proved empirically rather than by reading: streaming (2 GB artifact -> 4.25 MB peak RSS via `/usr/bin/time -l`); no re-marshal (appending ONE space to manifest.json -> exit 2); check ordering; 0600 on the key.
+- Wrote NOTES.md, 8 sections.
+
+**Got wrong / found (3 defects):**
+1. **Exit code 5 does not exist.** Spec asked for 2/3/4/5 distinct. Missing files inherit the code of whichever check read them first: missing manifest/sig/pubkey -> 2, missing artifact -> 4. A missing file is not a signature failure.
+2. **demo.sh asserts nothing.** It only prints `$?`. `./demo.sh` exits 0 no matter what the attacks do. If a failure case silently started passing, the output would look identical. It is a demo, not a test.
+3. **"artifact cannot be opened on any failure path" is only PARTIAL.** Two os.Open calls exist: main.go:108 (inside hashArtifact) and main.go:348 (load's "use" open). L348 is genuinely unreachable unless runChecks returns nil. But check 3 must open the artifact to hash it, so on a check-3 failure the file WAS opened -- and it still prints "REFUSED: artifact was not opened". Proven with chmod 000. Accurate claim is narrower: never opened for use, and never opened at all before checks 1 and 2 pass.
+
+**Also caught:** `grep "FAKE:\|GUESS:"` returns nothing -- no markers were ever written, contrary to CLAUDE.md section 2. NOTES.md section 7 reconstructs the list by reading the code instead. SOLUTION.md is stale (describes the old nested-metadata manifest and derived model.manifest.json filename).
+
+**Least confident (told in chat):** the `size != m.ArtifactBytes` check at main.go:289 is dead code -- it runs after the digest compare, so it can only fire on a SHA-256 collision between files of different lengths. More useful before the hash, as a cheap early reject.
+
+**Verified against:** real terminal output on this machine, not description. FIPS 204 itself still NOT consulted for the size figures.
+
+**Files changed:** `NOTES.md` (new)
+
+---
